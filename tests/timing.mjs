@@ -1,0 +1,96 @@
+import assert from "node:assert/strict"
+import {Timing} from "../Assets/Timing.ts"
+const a=new Timing(), b=new Timing()
+for(const t of [a,b]) assert.equal(t.respond(0),"strike")
+a.laugh(1)
+assert.equal(a.next,b.next)
+assert.equal(a.respond(11.99),"")
+assert.equal(a.respond(12,true,0),"arrow")
+assert.equal(b.respond(12,true,0),"arrow")
+a.quiet=true
+assert.equal(a.respond(25,true,0),"")
+a.quiet=false
+assert.equal(a.respond(25,false),"")
+assert.equal(a.respond(25,true,0),"report")
+assert.equal(a.score("strike"),0.1)
+a.forget(1)
+assert.equal(a.score("strike"),0)
+assert.deepEqual(a.memory.map(m=>m.id),[2,3])
+a.forget(3)
+a.laugh(26)
+assert.equal(a.memory[0].laughed,false)
+console.log("Timing checks passed")
+
+const liked=new Timing(), neutral=new Timing()
+for(const t of [liked,neutral]){
+  t.respond(0)
+  if(t===liked)t.laugh(2)
+  t.respond(12,true,0)
+  t.respond(24,true,0)
+}
+assert.equal(liked.respond(36,true,.26),"strike")
+assert.notEqual(neutral.respond(36,true,.26),"strike")
+assert.equal(liked.next,neutral.next)
+for(let i=0;i<500;i++){
+  const prev=liked.memory.slice(-2).map(m=>m.style)
+  const now=48+i*12
+  const style=liked.respond(now,true,((i*97)%503)/503)
+  assert.ok(style && !prev.includes(style))
+  liked.laugh(now+1)
+  assert.equal(liked.respond(now+11),"")
+  assert.ok(liked.memory.length<=20)
+}
+console.log("Novelty, feedback and 500 cooldown cycles passed")
+const mute=new Timing()
+assert.equal(mute.laugh(0),false)
+mute.respond(10)
+mute.quiet=true
+assert.equal(mute.laugh(11),false)
+mute.quiet=false
+assert.equal(mute.laugh(12),false)
+assert.equal(mute.memory[0].laughed,false)
+assert.equal(mute.respond(21.999),"")
+mute.respond(22)
+assert.equal(mute.laugh(26),false)
+mute.respond(34)
+assert.equal(mute.laugh(37.999),true)
+assert.equal(mute.laugh(37.999),false)
+mute.forget(3)
+assert.equal(mute.laugh(37.999),false)
+assert.equal(mute.respond(45.99),"")
+assert.equal(mute.memory.length,2)
+console.log("Quiet, resume, expiry, duplicate feedback and forget boundaries passed")
+const frequencies=Array.from({length:2},()=>new Map())
+for(let arm=0;arm<2;arm++){
+  for(let i=0;i<4100;i++){
+    const t=new Timing()
+    t.respond(0)
+    if(arm)t.laugh(1)
+    t.respond(12,true,0)
+    t.respond(24,true,0)
+    const selected=t.respond(36,true,(i+.5)/4100)
+    frequencies[arm].set(selected,(frequencies[arm].get(selected)||0)+1)
+    assert.equal(t.next,48)
+  }
+}
+assert.equal(frequencies[0].get("strike"),1025)
+assert.equal(frequencies[1].get("strike"),1100)
+assert.equal(frequencies[1].has("arrow"),false)
+assert.equal(frequencies[1].has("report"),false)
+console.log("Paired sweep: 1025 vs 1100 STRIKE choices out of 4100; next eligible time unchanged")
+const selective=new Timing()
+for(let i=0;i<4;i++){
+  selective.respond(i*12,true,0)
+  selective.laugh(i*12+1)
+}
+assert.equal(selective.memory[3].style,"strike")
+selective.forget(1)
+assert.equal(selective.memory[2].laughed,true)
+assert.equal(selective.score("strike"),-.9)
+selective.forget(4)
+assert.equal(selective.score("strike"),0)
+assert.deepEqual(selective.memory.map(m=>m.id),[2,3])
+selective.forget(999)
+assert.deepEqual(selective.memory.map(m=>m.id),[2,3])
+assert.equal(selective.next,48)
+console.log("Selective deletion preserves independent feedback and cooldown")
